@@ -1,0 +1,11 @@
+{
+  "name": "axiomatic",
+  "version": "0.1.0",
+  "description": "Scans a repository into an MIT Axiomatic Design Matrix: Tarjan cycles, upper-triangular couplings with file and line evidence, and the cuts that make it lower-triangular, in a live side pane and an interactive HTML matrix.",
+  "author": { "name": "rolottr", "url": "https://github.com/rolottr" },
+  "homepage": "https://github.com/rolottr/claude-mod-axiomatic",
+  "repository": "https://github.com/rolottr/claude-mod-axiomatic",
+  "license": "MIT",
+  "keywords": ["mod", "skill", "axiomatic-design", "architecture", "dependencies", "cycles", "design-matrix", "dsm"],
+  "types": "./types/index.d.ts"
+}

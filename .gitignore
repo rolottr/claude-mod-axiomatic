@@ -1,0 +1,8 @@
+.DS_Store
+*.log
+node_modules/
+__pycache__/
+*.pyc
+.claude-plugin/types/
+.mcpb-cache/
+node_modules

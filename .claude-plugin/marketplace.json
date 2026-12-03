@@ -1,0 +1,15 @@
+{
+  "name": "axiomatic",
+  "owner": {
+    "name": "rolottr",
+    "url": "https://github.com/rolottr"
+  },
+  "description": "See and fix a repository's coupling as an MIT Axiomatic Design Matrix.",
+  "plugins": [
+    {
+      "name": "axiomatic",
+      "source": "./",
+      "description": "Scans a repository into an MIT Axiomatic Design Matrix: Tarjan cycles, upper-triangular couplings with file and line evidence, and the cuts that make it lower-triangular, in a live side pane and an interactive HTML matrix."
+    }
+  ]
+}

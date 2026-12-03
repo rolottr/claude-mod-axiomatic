@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How MIT Axiomatic Analysis Works</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .mx { top: 156px; width: 368px; height: 196px; }
+  .mx .body { display: grid; grid-template-columns: auto 1fr; gap: 16px; padding: 14px 18px; align-items: start; }
+  .grid { display: grid; grid-template-columns: repeat(5, 22px); gap: 3px; }
+  .c { width: 22px; height: 22px; border-radius: 4px; font: 700 11px/22px var(--mono); text-align: center; background: #222a36; opacity: .6; }
+  .c.d { background: var(--green); color: #052e16; opacity: 1; }
+  .c.l { background: var(--blue); color: #0b1a33; opacity: .85; }
+  .c.u { background: var(--red); color: #fff; opacity: 1; }
+  .verdict { font: 800 15px var(--mono); letter-spacing: .02em; }
+  .what { font: 13px/19px var(--sans); color: var(--muted); margin-top: 6px; }
+  .flow { position: absolute; left: 48px; right: 48px; top: 404px; height: 196px; }
+  .node { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+  .node b { display: block; font: 700 14px var(--mono); }
+  .node span { display: block; font: 12px/17px var(--sans); color: var(--muted); margin-top: 3px; }
+  .wire { position: absolute; height: 2px; background: var(--line); transform-origin: left center; }
+  .wire.v { width: 2px; height: auto; }
+  .dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="brand">▦ <b>axiomatic</b></div>
+  <div class="title">How MIT Axiomatic Analysis Works</div>
+  <div class="sub">Modules are sorted so that as few dependencies as possible end up above the diagonal</div>
+
+  <div class="card mx" id="m0" style="left:48px"><h3>Diagonal</h3><div class="body"><div class="grid" id="g0"></div><div>
+    <div class="verdict ok">UNCOUPLED</div><div class="what">No module depends on another, so you can change or replace any of them on its own</div></div></div></div>
+  <div class="card mx" id="m1" style="left:456px"><h3>Lower-triangular</h3><div class="body"><div class="grid" id="g1"></div><div>
+    <div class="verdict ok">DECOUPLED</div><div class="what">Every dependency points down and there are no cycles, so you can work from the bottom up</div></div></div></div>
+  <div class="card mx" id="m2" style="left:864px"><h3>Coupled</h3><div class="body"><div class="grid" id="g2"></div><div>
+    <div class="verdict bad">⚠ COUPLED</div><div class="what">A mark above the diagonal closes a cycle, and the cuts tell you which one to break first</div></div></div></div>
+
+  <div class="flow" id="flow">
+    <div class="node" id="n-repo" style="left:0; top:62px; width:170px"><b>your repo</b><span>Swift · TS/JS · Python<br>Go · Rust · C#</span></div>
+    <div class="node" id="n-an" style="left:236px; top:44px; width:258px"><b class="k">analyze.py</b><span>imports &amp; symbols (or the Swift index store) → Tarjan SCCs → exact / greedy minimum feedback arc set → cuts</span></div>
+    <div class="node" id="n-json" style="left:560px; top:62px; width:150px"><b>report.json</b><span>file · line · symbol per cell</span></div>
+    <div class="node" id="n-mod" style="left:782px; top:0; width:402px"><b class="k">Claude Code mod · /axiomatic</b><span>Live side pane: Matrix · Cycles · Cuts · Ask Claude to fix · Re-scan</span></div>
+    <div class="node" id="n-html" style="left:782px; top:68px; width:402px"><b class="k">render_html.py</b><span>A single HTML file you can open in Orca or any browser</span></div>
+    <div class="node" id="n-skill" style="left:782px; top:136px; width:402px"><b class="k">Agent Skill · SKILL.md</b><span>Same scripts for Codex, agy, Cursor, OpenCode, Orca, Claude</span></div>
+    <div class="wire" id="w1" style="left:172px; top:100px; width:62px"></div>
+    <div class="wire" id="w2" style="left:496px; top:100px; width:62px"></div>
+    <div class="wire" id="w3" style="left:712px; top:100px; width:68px"></div>
+    <div class="wire v" id="w4" style="left:760px; top:30px; height:144px"></div>
+    <div class="wire" id="w5" style="left:760px; top:30px; width:20px"></div>
+    <div class="wire" id="w6" style="left:760px; top:168px; width:20px"></div>
+    <div class="dot" id="dot"></div>
+  </div>
+  <div class="caption" id="cap"></div>
+</div>
+<script src="common.js"></script>
+<script>
+const DURATION = 16000;
+const N = 5;
+// [diagonal, lower, coupled]: cell kinds by row, column.
+const MATS = [
+  (r, c) => (r === c ? 'd' : ''),
+  (r, c) => (r === c ? 'd' : c < r && (r + c) % 2 === 1 ? 'l' : c < r && r === 4 ? 'l' : ''),
+  (r, c) => (r === c ? 'd' : c < r && (r + c) % 2 === 1 ? 'l' : (r === 1 && c === 3) || (r === 2 && c === 4) ? 'u' : ''),
+];
+MATS.forEach((kind, m) => {
+  let html = '';
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const k = kind(r, c);
+    html += `<div class="c ${k}" data-k="${k}" data-i="${r * N + c}">${k === 'u' ? '⚠' : k ? 'X' : ''}</div>`;
+  }
+  $(`#g${m}`).innerHTML = html;
+});
+const CAPS = [
+  [0, 'Each <em>row</em> is a module, and a mark in a <em>column</em> means it depends on that module'],
+  [2200, 'A repo gets one of three results, and any <em>⚠</em> above the diagonal means it has a cycle'],
+  [6400, '<em>analyze.py</em> is plain Python with no packages, and it only reads your code'],
+  [9400, 'The <em>mod</em>, the <em>HTML page</em> and the <em>skill</em> all read the same JSON report, so they always agree'],
+  [13000, 'After a refactor, scan with <em>before baseline.json</em> to compare against the old report'],
+];
+const path = [[172, 100], [234, 100], [496, 100], [558, 100], [712, 100], [760, 100]];
+function render(t) {
+  [0, 1, 2].forEach((m) => {
+    vis($(`#m${m}`), t, 300 + m * 900);
+    $$(`#g${m} .c`).forEach((el) => {
+      const i = +el.dataset.i;
+      const k = out3(prog(t, 600 + m * 900 + i * 35, 250));
+      el.style.transform = `scale(${0.6 + 0.4 * k})`;
+      if (el.dataset.k === 'u') el.style.boxShadow = t > 4200 ? `0 0 ${6 + 6 * Math.abs(Math.sin(t / 260))}px rgba(248,81,73,.9)` : 'none';
+    });
+  });
+  const order = [['n-repo', 6400], ['w1', 6900], ['n-an', 7200], ['w2', 8200], ['n-json', 8500], ['w3', 9300], ['w4', 9500], ['w5', 9700], ['w6', 9700], ['n-mod', 9800], ['n-html', 10300], ['n-skill', 10800]];
+  order.forEach(([id, at]) => {
+    const el = $(`#${id}`);
+    if (id.startsWith('w')) {
+      const k = out3(prog(t, at, 400));
+      el.style.opacity = k;
+      el.style.background = k > 0.99 ? 'var(--cyan)' : 'var(--line)';
+    } else vis(el, t, at);
+  });
+  // A pulse that travels the wire once everything is drawn.
+  const dot = $('#dot');
+  const k = ((t - 11400) % 2400) / 2400;
+  if (t > 11400) {
+    const seg = Math.min(path.length - 2, Math.floor(k * (path.length - 1)));
+    const f = k * (path.length - 1) - seg;
+    const [x1, y1] = path[seg], [x2, y2] = path[seg + 1];
+    dot.style.opacity = 1;
+    dot.style.left = `${lerp(x1, x2, f) - 4}px`;
+    dot.style.top = `${lerp(y1, y2, f) - 4}px`;
+  } else dot.style.opacity = 0;
+  let cap = '';
+  for (const [at, text] of CAPS) if (t >= at) cap = text;
+  $('#cap').innerHTML = cap;
+}
+</script>
+</body>
+</html>

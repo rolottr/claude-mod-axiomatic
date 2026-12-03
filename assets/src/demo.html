@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MIT Axiomatic Dependency Matrix</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  .meter { position: absolute; right: 48px; top: 58px; width: 420px; }
+  .meter .num { font: 700 26px var(--mono); text-align: right; }
+  .meter .track { margin-top: 8px; height: 10px; border-radius: 5px; background: #222a36; position: relative; overflow: hidden; }
+  .meter .fillbar { height: 100%; border-radius: 5px; }
+  .term { left: 48px; top: 168px; width: 620px; height: 456px; background: #0b0f14; }
+  #log { padding: 16px 22px 0; font: 14px/24px var(--mono); height: 340px; }
+  .ln { display: block; min-height: 24px; white-space: pre-wrap; }
+  .box { position: absolute; left: 22px; right: 22px; top: 372px; height: 42px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font: 14px var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; }
+  .pane { left: 692px; top: 168px; width: 540px; height: 456px; }
+  .pane .body { padding: 12px 16px; font: 13px/21px var(--mono); }
+  .hl { display: block; white-space: pre; min-height: 21px; }
+  .press { display: inline-block; border: 1px solid var(--cyan); border-radius: 5px; padding: 0 5px; color: var(--cyan); font-weight: 700; background: rgba(57,197,207,.15); }
+  .key { color: var(--cyan); font-weight: 700; }
+  .tabon { color: #0d1117; background: var(--cyan); border-radius: 4px; padding: 0 5px; font-weight: 700; }
+  .badge { font-weight: 800; padding: 0 6px; border-radius: 4px; }
+  .badge.bad { background: var(--red); color: #0d1117; }
+  .badge.ok { background: var(--green); color: #0d1117; }
+  .d { color: var(--green); } .l { color: var(--blue); } .u { color: var(--red); font-weight: 700; } .e { color: #3a434e; }
+  .pulse { text-shadow: 0 0 8px rgba(248,81,73,.9); }
+  .rule { color: var(--line); }
+  .progress { display: inline-block; width: 220px; height: 8px; border-radius: 4px; background: #222a36; vertical-align: middle; overflow: hidden; }
+  .progress i { display: block; height: 100%; background: var(--cyan); }
+  /* The interactive HTML page, as the browser opens it */
+  .browser { left: 92px; top: 160px; width: 1096px; height: 450px; background: #141414; border-color: #2e2e2e; }
+  .browser .bar { height: 34px; background: #1f1f1f; border-bottom: 1px solid #2e2e2e; display: flex; align-items: center; gap: 8px; padding: 0 14px; font: 12px var(--mono); color: #8b949e; }
+  .browser .dot { width: 11px; height: 11px; border-radius: 50%; background: #3a3a3a; display: inline-block; }
+  .browser .url { margin-left: 10px; background: #141414; border: 1px solid #2e2e2e; border-radius: 6px; padding: 3px 10px; flex: 1; }
+  .web { padding: 14px 18px; font: 13px/1.45 var(--sans); color: #ececec; }
+  .web .t { font: 600 15px var(--sans); display: flex; justify-content: space-between; }
+  .web .t small { font: 12px var(--mono); color: #999; }
+  .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 12px 0; }
+  .kpi { background: #1d1d1d; border: 1px solid #2e2e2e; border-radius: 8px; padding: 8px 11px; }
+  .kpi .a { font-size: 10px; color: #999; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .b { font-size: 14px; font-weight: 600; margin-top: 2px; }
+  .kpi .c { font-size: 10px; color: #999; }
+  .wtabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .wtab { background: #242424; border: 1px solid #333; border-radius: 6px; padding: 4px 9px; font-size: 11px; color: #d4d4d4; }
+  .wtab.on { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+  .wpanel { background: #1d1d1d; border: 1px solid #2e2e2e; border-radius: 8px; padding: 12px; display: grid; grid-template-columns: auto 1fr; gap: 18px; }
+  table.m { border-collapse: separate; border-spacing: 2px; font: 11px var(--mono); }
+  table.m th { color: #a3a3a3; font-weight: 500; padding: 0 4px; text-align: left; }
+  table.m td { width: 22px; height: 20px; border-radius: 3px; text-align: center; font-weight: 700; font-size: 10px; }
+  td.cd { background: #22c55e; color: #052e16; } td.cl { background: #3b82f6; opacity: .78; color: #eff6ff; }
+  td.cu { background: #ef4444; color: #fff; } td.ce { background: #262626; opacity: .45; }
+  td.pin { outline: 2px solid #fff; transform: scale(1.12); }
+  .insp { background: #242424; border: 1px solid #333; border-radius: 6px; padding: 10px 12px; font-size: 12px; align-self: start; }
+  .insp code { font: 11px var(--mono); background: #141414; padding: 1px 4px; border-radius: 4px; }
+  .insp li { list-style: none; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="brand">▦ <b>axiomatic</b></div>
+  <div class="title">MIT Axiomatic Dependency Matrix</div>
+  <div class="sub">Run /axiomatic and it shows which modules depend on which, down to the line</div>
+  <div class="meter">
+    <div class="num" id="num"></div>
+    <div class="track"><div class="fillbar" id="fillbar"></div></div>
+  </div>
+  <div class="card term">
+    <div id="log"></div>
+    <div class="box">&gt; <span id="typed"></span></div>
+  </div>
+  <div class="card pane" id="pane"><h3>Axiomatic Design</h3><div class="body" id="panebody"></div></div>
+  <div class="card browser" id="browser">
+    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="url">file:///tmp/app-axiomatic-20261203-7c1e.html</span></div>
+    <div class="web" id="web"></div>
+  </div>
+  <div class="caption" id="cap"></div>
+</div>
+<script src="common.js"></script>
+<script>
+const DURATION = 26000;
+const M = ['Core', 'Model', 'Settings', 'Store', 'Network', 'Feature', 'UI', 'App'];
+// Lower-triangular dependencies (row depends on column), by index.
+const LOWER = [[1,0],[2,0],[3,0],[3,1],[4,0],[4,3],[5,1],[5,3],[5,4],[6,1],[6,2],[6,5],[6,4],[7,6],[7,5],[7,2],[7,0]];
+// Upper-triangular couplings: the cycle Store → Feature → … → UI → Store.
+const UPPER = [[3,5],[4,6],[5,6]];
+const EV = {
+  '3,5': ['Sources/Store/Cache.swift:41', 'FeatureFlags'],
+  '4,6': ['Sources/Network/Client.swift:88', 'ToastPresenter'],
+  '5,6': ['Sources/Feature/Router.swift:17', 'RootView'],
+};
+const kindOf = (r, c, fixed) => {
+  if (r === c) return 'd';
+  if (LOWER.some(([a, b]) => a === r && b === c)) return 'l';
+  if (!fixed && UPPER.some(([a, b]) => a === r && b === c)) return 'u';
+  return 'e';
+};
+const MARK = { d: '■', l: 'x', u: '⚠', e: '·' };
+
+function gridRows(t, fixed, revealAt) {
+  const head = '              ' + M.map((_, j) => String(j + 1).padStart(2, ' ')).join('');
+  const rows = [`<span class="dim">${head}</span>`];
+  M.forEach((m, i) => {
+    let cells = '';
+    M.forEach((_, j) => {
+      const k = kindOf(i, j, fixed);
+      const shown = t >= revealAt + (i * 8 + j) * 14;
+      const pulse = k === 'u' && Math.sin(t / 180) > 0 ? ' pulse' : '';
+      cells += ' ' + (shown ? `<span class="${k}${pulse}">${MARK[k]}</span>` : ' ');
+    });
+    rows.push(`${String(i + 1).padStart(2, ' ')} ${m.padEnd(10, ' ')}${cells}`);
+  });
+  return rows;
+}
+
+const LOG = [
+  ['<span class="dim">⏺ Every fix in checkout touches four modules.</span>', 0],
+];
+const CAPS = [
+  [0, '<em>/axiomatic</em> runs a local Python script, so the scan doesn\'t use a model turn'],
+  [3300, 'In the pane, <em>x</em> is a normal dependency and <em>⚠</em> above the diagonal means there\'s a cycle'],
+  [6300, 'Press <em>c</em> to see the cycle and the exact line behind each <em>⚠</em>'],
+  [9300, '<em>u</em> lists which dependencies to cut, starting with the one that frees the most modules'],
+  [12300, '<em>f</em> asks Claude to fix the top cycle and gives it the lines involved'],
+  [16400, '<em>r</em> scans again, and after the fix there are no <em>⚠</em> cells left'],
+  [19400, '<em>o</em> opens the same matrix as an HTML page, where you can click a cell to see its files'],
+];
+
+function render(t) {
+  // Typing /axiomatic, then later the fix prompt.
+  const typedEl = $('#typed');
+  if (t < 1900) typed(typedEl, '/axiomatic', t, 500, 12);
+  else typedEl.textContent = '';
+
+  const fixed = t >= 17000;
+  const scanned = t >= 3200;
+  const rescanning = t >= 16300 && t < 17000;
+
+  // Meter
+  const upper = fixed ? 0 : 3;
+  $('#num').textContent = !scanned ? 'Design Matrix: not scanned' : fixed ? '0 ⚠ · lower-triangular' : '3 ⚠ upper-triangular cells';
+  $('#num').style.color = !scanned ? 'var(--muted)' : fixed ? 'var(--green)' : 'var(--red)';
+  const kFix = out3(prog(t, 17000, 700));
+  const bar = $('#fillbar');
+  bar.style.width = `${scanned ? lerp(62, 100, kFix) : 0}%`;
+  bar.style.background = fixed ? 'var(--green)' : 'var(--red)';
+
+  // Terminal log
+  const log = [...LOG];
+  if (t >= 1900) log.push(['<span class="k">❯ /axiomatic</span>', 1900]);
+  if (t >= 2000) log.push(['<span class="dim">  ⎿ Scanning ~/projects/app for its Design Matrix…</span>', 2000]);
+  if (t >= 12600) log.push(['<span class="k">❯</span> <span class="dim">Break the top dependency cycle that /axiomatic found…</span>', 12600]);
+  if (t >= 12600) log.push(['<span class="dim">  Top violation: `Store` depends on `Feature` (Cache.swift:41)</span>', 12600]);
+  if (t >= 13300) log.push(['<span class="ok">⏺</span> Update(Sources/Store/Cache.swift)  <span class="dim">inject FeatureFlags</span>', 13300]);
+  if (t >= 14000) log.push(['<span class="ok">⏺</span> Update(Sources/Network/Client.swift)  <span class="dim">ToastSink protocol</span>', 14000]);
+  if (t >= 14700) log.push(['<span class="ok">⏺</span> Update(Sources/Feature/Router.swift)  <span class="dim">route via App</span>', 14700]);
+  if (t >= 15400) log.push(['<span class="ok">⏺</span> Bash(swift test)  <span class="ok">✓ 214 passed</span>', 15400]);
+  $('#log').innerHTML = log.slice(-12).map(([h, at]) => `<span class="ln" style="opacity:${out3(prog(t, at, 250))}">${h}</span>`).join('');
+
+  // Pane
+  const pane = $('#pane');
+  const kPane = out3(prog(t, 2000, 450));
+  pane.style.opacity = kPane;
+  pane.style.transform = `translateX(${(1 - kPane) * 60}px)`;
+
+  const tab = t >= 9000 ? 'u' : t >= 6000 ? 'c' : 'm';
+  const pressed = (at) => t >= at && t < at + 600;
+  const key = (k, label, at, on) => `${pressed(at) ? `<span class="press">${k}</span>` : `<span class="key">${k}</span>`} ${on ? `<span class="tabon">${label}</span>` : label}`;
+  const rows = [];
+  if (t < 3200 || rescanning) {
+    const k = rescanning ? prog(t, 16300, 700) : prog(t, 2100, 1100);
+    rows.push(`Scanning ~/projects/app…  <span class="progress"><i style="width:${Math.round(k * 100)}%"></i></span>`);
+    rows.push('');
+    rows.push('<span class="dim">Tarjan SCCs and the minimum feedback arc set</span>');
+    rows.push('<span class="dim">ordering run locally; no model turn is used.</span>');
+  } else {
+    rows.push(fixed
+      ? '<span class="badge ok"> LOWER-TRIANGULAR </span>  app · 8 modules · 17 edges'
+      : '<span class="badge bad"> COUPLED </span>  app · 8 modules · 20 edges · 1 SCC');
+    rows.push(fixed
+      ? '<span class="dim">0 SCCs · largest cycle 0 · </span><span class="ok">0 ⚠ upper</span>'
+      : '<span class="dim">largest cycle 4 · </span><span class="bad">3 ⚠ upper</span><span class="dim"> · root Sources · depth 1</span>');
+    rows.push(fixed
+      ? '<span class="ok">Before → After: IMPROVED · upper 3 → 0 · SCCs 1 → 0</span>'
+      : '<span class="dim">214 files · 18,402 LOC · commit a08256e</span>');
+    const t2 = fixed ? 'm' : tab;
+    rows.push(`${key('m', 'Matrix', -9999, t2 === 'm')}   ${key('c', fixed ? 'Cycles' : 'Cycles (1)', 5800, t2 === 'c')}   ${key('u', 'Cuts', 8800, t2 === 'u')}`);
+    rows.push('<span class="rule">──────────────────────────────────────────────────────────</span>');
+    if (t2 === 'm') {
+      gridRows(t, fixed, fixed ? 17000 : 3200).forEach((r) => rows.push(r));
+      rows.push('<span class="dim">■ diagonal · x lower (valid) · ⚠ upper (coupling)</span>');
+    } else if (t2 === 'c') {
+      rows.push('<span class="bad"><b>SCC 1</b></span> · 4 modules · 3 ⚠ (exact): Store, Network, Feature, UI');
+      rows.push('');
+      UPPER.forEach(([r, c], n) => {
+        const [file, sym] = EV[`${r},${c}`];
+        const k = out3(prog(t, 6200 + n * 500, 300));
+        rows.push(`<span class="bad" style="opacity:${k}">⚠ ${M[r]} → ${M[c]} · ${n === 0 ? "3 refs in 2 files" : "1 ref in 1 file"}</span>`);
+        rows.push(`<span class="dim" style="opacity:${k}">   ${file}  ${sym}</span>`);
+      });
+    } else {
+      rows.push('<span class="dim">Each step removes the ⚠ edge that frees the most modules.</span>');
+      const steps = [['0. Baseline', 4, 4], ['1. Cut Store → Feature', 6, 2], ['2. Cut Network → UI', 7, 1], ['3. Cut Feature → UI', 8, 0]];
+      steps.forEach(([label, free, stuck], n) => {
+        const k = out3(prog(t, 9200 + n * 600, 400));
+        const w = 16, g = Math.round((free / 8) * w);
+        rows.push(`<span style="opacity:${k}"><span class="ok">${'█'.repeat(g)}</span><span class="bad">${'█'.repeat(w - g)}</span> ${label} → ${free}/8 free</span>`);
+      });
+      rows.push('');
+      rows.push('<b>Hubs</b>');
+      rows.push('UI: extract its 2 in-cycle edges → 0 left in cycles');
+    }
+    rows.push('<span class="rule">──────────────────────────────────────────────────────────</span>');
+    const fix = fixed ? '' : `   ${key('f', 'Ask Claude to fix top cycle', 12000, false)}`;
+    rows.push(`${key('r', 'Re-scan', 16000, false)}   ${key('o', 'Open HTML', 19000, false)}${fix}`);
+  }
+  $('#panebody').innerHTML = rows.map((r) => `<span class="hl">${r}</span>`).join('');
+
+  // The HTML page
+  const br = $('#browser');
+  const kBr = out3(prog(t, 19500, 500)) * (1 - out3(prog(t, 25400, 500)));
+  br.style.opacity = kBr;
+  br.style.transform = `translateY(${(1 - kBr) * 24}px) scale(${0.97 + 0.03 * kBr})`;
+  if (kBr > 0) {
+    const pin = t >= 21500 ? [3, 1] : null;
+    let table = '<table class="m"><tr><th></th>' + M.map((_, j) => `<th>${j + 1}</th>`).join('') + '</tr>';
+    M.forEach((m, i) => {
+      table += `<tr><th>${i + 1} ${m}</th>`;
+      M.forEach((_, j) => {
+        const k = kindOf(i, j, true);
+        const cls = { d: 'cd', l: 'cl', u: 'cu', e: 'ce' }[k];
+        const on = pin && pin[0] === i && pin[1] === j ? ' pin' : '';
+        table += `<td class="${cls}${on}">${k === 'e' ? '' : 'X'}</td>`;
+      });
+      table += '</tr>';
+    });
+    table += '</table>';
+    const insp = pin
+      ? '<b>Store → Model</b> · lower-triangular (valid) · 6 refs in 3 files<ul><li><code>Sources/Store/Cache.swift:3</code> Order</li><li><code>Sources/Store/Repo.swift:12</code> Customer</li><li><code>Sources/Store/Sync.swift:40</code> Cart</li></ul>'
+      : 'Hover or click <b>any</b> cell to see the files, lines and symbols behind it.';
+    $('#web').innerHTML = `<div class="t">app — MIT Axiomatic Design Matrix <small>214 files · 18,402 LOC · root Sources · depth 1</small></div>
+      <div class="kpis">
+        <div class="kpi"><div class="a">Verdict</div><div class="b ok">Lower-Triangular</div><div class="c">Decoupled · 0 cycles</div></div>
+        <div class="kpi"><div class="a">Modules · Edges</div><div class="b">8 × 8</div><div class="c">17 dependencies</div></div>
+        <div class="kpi"><div class="a">Cycles (SCCs)</div><div class="b ok">0 cycles</div><div class="c">every module acyclic</div></div>
+        <div class="kpi"><div class="a">Upper-Triangular</div><div class="b ok">0 ⚠</div><div class="c">strictly lower-triangular</div></div>
+        <div class="kpi"><div class="a">Before → After</div><div class="b ok">Improved</div><div class="c">upper 3 → 0 · SCCs 1 → 0</div></div>
+      </div>
+      <div class="wtabs"><span class="wtab on">Design Matrix (8×8)</span><span class="wtab">Cycles &amp; Refactor Cuts</span><span class="wtab">Diagonal / Hot-Swappable</span><span class="wtab">Before → After Scorecard</span></div>
+      <div class="wpanel">${table}<div class="insp">${insp}</div></div>`;
+  }
+
+  let cap = '';
+  for (const [at, text] of CAPS) if (t >= at) cap = text;
+  $('#cap').innerHTML = cap;
+}
+</script>
+</body>
+</html>
