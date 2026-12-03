@@ -9,7 +9,7 @@ a minimum feedback arc set ordering inside each component, the verdict
 file, line and symbol behind it, and the cuts that break the cycles fastest.
 
 Languages: Swift (declared symbols, or the compiler's index store with
---index-store), TypeScript / JavaScript, Python, Go, Rust and C#.
+--index-store), TypeScript / JavaScript, Python, Go, Rust, C# and Java.
 
 Python 3.8+ standard library only. Usage:
 
@@ -55,6 +55,7 @@ LANG_BY_EXT = {
     ".go": "go",
     ".rs": "rust",
     ".cs": "csharp",
+    ".java": "java",
 }
 
 LANG_ALIASES = {
@@ -65,6 +66,7 @@ LANG_ALIASES = {
     "go": {"go"}, "golang": {"go"},
     "rs": {"rust"}, "rust": {"rust"},
     "cs": {"csharp"}, "csharp": {"csharp"}, "c#": {"csharp"},
+    "java": {"java"},
 }
 
 MAX_FILE_BYTES = 2_000_000
@@ -171,10 +173,33 @@ def count_sources(top: str, languages: Set[str]) -> int:
     return sum(1 for _ in walk_sources(top, languages, ()))
 
 
+def java_package_root(source_dir: str) -> str:
+    """Below a Maven/Gradle source folder (src/main/java), skip the package
+    prefix that every class shares (com/acme/shop/...): go down while a folder
+    holds one subfolder and no files, so the modules are the first packages
+    that differ."""
+    current = source_dir
+    while True:
+        try:
+            entries = [e for e in os.listdir(current) if not e.startswith(".")]
+        except OSError:
+            return current
+        dirs = [e for e in entries if os.path.isdir(os.path.join(current, e)) and e not in IGNORED_DIRS]
+        files = [e for e in entries if os.path.isfile(os.path.join(current, e))]
+        if len(dirs) != 1 or files:
+            return current
+        current = os.path.join(current, dirs[0])
+
+
 def detect_root(repo: str, languages: Set[str]) -> str:
-    """The folder whose subfolders are the modules: the candidate holding the
-    most source files among Sources/, src/, packages/, app/ and lib/, else the
-    repository itself."""
+    """The folder whose subfolders are the modules: for a Maven/Gradle Java
+    project, its common package under src/main/java; else the candidate holding
+    the most source files among Sources/, src/, packages/, app/ and lib/, else
+    the repository itself."""
+    if "java" in languages:
+        java_main = os.path.join(repo, "src", "main", "java")
+        if os.path.isdir(java_main) and count_sources(java_main, {"java"}):
+            return java_package_root(java_main)
     best, best_count = repo, 0
     for name in SOURCE_ROOT_CANDIDATES:
         path = os.path.join(repo, name)
@@ -915,6 +940,88 @@ def extract_csharp(project: Project, files: List[SourceFile]) -> List[Ref]:
     return refs
 
 
+# ---- Java ------------------------------------------------------------------------
+
+_JAVA_PACKAGE = re.compile(r"^[ \t]*package[ \t]+([A-Za-z_][\w.]*)[ \t]*;", re.M)
+_JAVA_IMPORT = re.compile(r"^[ \t]*import[ \t]+(static[ \t]+)?([A-Za-z_][\w.]*?)(\.\*)?[ \t]*;", re.M)
+_JAVA_TYPE = re.compile(r"(?<![\w.@])(?:class|interface|enum|record|@interface)\s+([A-Z]\w*)")
+_JAVA_FQN = re.compile(r"(?<![\w.])((?:[a-z_]\w*\.)+)([A-Z]\w*)")
+
+
+def extract_java(project: Project, files: List[SourceFile]) -> List[Ref]:
+    """Java edges come from imports (single type, on demand, static), from
+    fully qualified names in the code, and from simple type names that a file
+    sees without an import: its own package and its on-demand imports."""
+    stripped = [(f, strip_code(f.text, keep_strings=False, quotes="\"'", triple=True)) for f in files]
+    pkg_of_file: Dict[str, str] = {}
+    pkg_modules: Dict[str, Set[str]] = defaultdict(set)
+    type_modules: Dict[str, Set[str]] = defaultdict(set)  # fully qualified name -> modules
+    type_pkg: Dict[str, Dict[str, Set[str]]] = defaultdict(lambda: defaultdict(set))  # name -> package -> modules
+    for f, code in stripped:
+        m = _JAVA_PACKAGE.search(code)
+        pkg = m.group(1) if m else ""
+        pkg_of_file[f.path] = pkg
+        pkg_modules[pkg].add(f.module)
+        for t in _JAVA_TYPE.finditer(code):
+            # Nested types are keyed as members of the package too: an import of
+            # a.b.Outer.Inner resolves through Outer, which lives in the same file.
+            type_modules[(pkg + "." if pkg else "") + t.group(1)].add(f.module)
+            type_pkg[t.group(1)][pkg].add(f.module)
+
+    def resolve_type(name: str) -> Set[str]:
+        # a.b.Outer.Inner or a.b.Outer.member: drop trailing parts until a type matches.
+        parts = name.split(".")
+        for k in range(len(parts), 0, -1):
+            hit = type_modules.get(".".join(parts[:k]))
+            if hit:
+                return hit
+        return set()
+
+    def blank(m: "re.Match[str]") -> str:
+        return _blank(m.group(0))
+
+    refs: List[Ref] = []
+    on_demand: Dict[str, Set[str]] = {}
+    for f, code in stripped:
+        wildcards: Set[str] = set()
+        for m in _JAVA_IMPORT.finditer(code):
+            static, name, star = m.group(1), m.group(2), m.group(3)
+            if star and not static:
+                wildcards.add(name)
+                targets = set(pkg_modules.get(name, set()))
+            elif static and not star:
+                targets = resolve_type(name.rsplit(".", 1)[0])
+            else:
+                targets = resolve_type(name)
+            targets = targets - {f.module}
+            if targets:
+                label = "import " + ("static " if static else "") + name + (".*" if star else "")
+                refs.append(Ref(f, f.line_of(m.start(2)), label, "import", sorted(targets)))
+        on_demand[f.path] = wildcards
+        body = _JAVA_IMPORT.sub(blank, _JAVA_PACKAGE.sub(blank, code))
+        seen: Set[str] = set()
+        for m in _JAVA_FQN.finditer(body):
+            fqn = m.group(1) + m.group(2)
+            if fqn in seen:
+                continue
+            targets = type_modules.get(fqn, set()) - {f.module}
+            if targets:
+                seen.add(fqn)
+                refs.append(Ref(f, f.line_of(m.start()), fqn, "fqn", sorted(targets)))
+
+    def visible(src: SourceFile, name: str, owners: Set[str]) -> Set[str]:
+        scopes = {pkg_of_file[src.path]} | on_demand[src.path]
+        out: Set[str] = set()
+        for pkg, modules in type_pkg[name].items():
+            if pkg in scopes:
+                out.update(modules)
+        return out - {src.module}
+
+    decls = {name: {m for mods in by_pkg.values() for m in mods} for name, by_pkg in type_pkg.items()}
+    refs.extend(_symbol_refs(project, stripped, decls, visible=visible))
+    return refs
+
+
 # ---- Swift compiler index store ----------------------------------------------------
 
 
@@ -1341,6 +1448,7 @@ EXTRACTORS = {
     "rust": extract_rust,
     "swift": extract_swift,
     "csharp": extract_csharp,
+    "java": extract_java,
 }
 
 
@@ -1352,7 +1460,7 @@ def analyze(repo: str, root: Optional[str] = None, depth: int = 1, languages: Op
     if not os.path.isdir(repo):
         raise SystemExit("analyze.py: not a folder: " + repo)
     langs: Set[str] = set()
-    for item in languages or ["swift", "ts", "py", "go", "rust", "cs"]:
+    for item in languages or ["swift", "ts", "py", "go", "rust", "cs", "java"]:
         key = item.strip().lower()
         if key not in LANG_ALIASES:
             raise SystemExit("analyze.py: unknown language: " + item)
@@ -1390,7 +1498,7 @@ def analyze(repo: str, root: Optional[str] = None, depth: int = 1, languages: Op
             else:
                 project.warnings.append("No Swift index store found (%s); used declared symbols." % index_store)
         refs.extend(EXTRACTORS[lang](project, group))
-        engine[lang] = {"swift": "declared-symbols", "csharp": "namespaces+types"}.get(lang, "imports")
+        engine[lang] = {"swift": "declared-symbols", "csharp": "namespaces+types", "java": "packages+types"}.get(lang, "imports")
 
     modules = sorted({f.module for f in files})
     edge_refs: Dict[Edge, List[Ref]] = defaultdict(list)
@@ -1760,7 +1868,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("repo", nargs="?", default=".", help="repository to analyze (read-only; default: .)")
     p.add_argument("--root", help="folder whose subfolders are the modules (default: auto-detect Sources/, src/, packages/, app/, lib/ or the repo)")
     p.add_argument("--depth", type=int, default=1, help="folder levels under the root that make a module (default: 1)")
-    p.add_argument("--languages", help="comma-separated: swift,ts,js,py,go,rust,cs (default: all)")
+    p.add_argument("--languages", help="comma-separated: swift,ts,js,py,go,rust,cs,java (default: all)")
     p.add_argument("--exclude", action="append", default=[], help="glob of files to skip (repeatable), e.g. '*.test.ts'")
     p.add_argument("--index-store", help="Swift compiler index store path, or 'auto' to find .build/*/index/store")
     p.add_argument("--max-evidence", type=int, default=DEFAULT_MAX_EVIDENCE, help="file/line references kept per edge (default: 5)")

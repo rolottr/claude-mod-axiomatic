@@ -1,6 +1,6 @@
 ---
 name: axiomatic-design
-description: Map a repository's modules as an MIT Axiomatic Design Matrix (a dependency structure matrix, DSM). It finds coupling, import cycles and the dependencies to cut, and renders an interactive HTML matrix. Use it when asked about architecture, coupling, circular dependencies, module boundaries, layering, "is this decoupled", what to refactor first, or a before/after check of a refactor. It works on Swift, TypeScript/JavaScript, Python, Go, Rust and C#.
+description: Map a repository's modules as an MIT Axiomatic Design Matrix (a dependency structure matrix, DSM). It finds coupling, import cycles and the dependencies to cut, and renders an interactive HTML matrix. Use it when asked about architecture, coupling, circular dependencies, module boundaries, layering, "is this decoupled", what to refactor first, or a before/after check of a refactor. It works on Swift, TypeScript/JavaScript, Python, Go, Rust, C# and Java.
 license: MIT
 ---
 
@@ -101,7 +101,7 @@ The report gives a status: `improved`, `regressed` or `unchanged`. It also lists
 
 ## Notes
 
-- The analysis is static. TypeScript, Python, Go, Rust and C# edges come from imports, with tsconfig paths, workspaces, go.mod and Cargo crates resolved. Swift edges come from `import` of a local target, plus references to types declared in other modules; with `--index-store`, they come from the compiler's own index instead. External packages are ignored.
+- The analysis is static. TypeScript, Python, Go, Rust and C# edges come from imports, with tsconfig paths, workspaces, go.mod and Cargo crates resolved. Java edges come from imports (single type, on demand and static), fully qualified names, and types of the same package used without an import; in a Maven or Gradle project only `src/main/java` is read, not the tests. Swift edges come from `import` of a local target, plus references to types declared in other modules; with `--index-store`, they come from the compiler's own index instead. External packages are ignored.
 - Generated and vendored folders are skipped: `node_modules`, `.build`, `DerivedData`, `Pods`, `dist`, `build`, `target`, `vendor`, `__pycache__`, `.venv` and dot-folders.
 - Inside an SCC of 9 modules or fewer, the order is exact: it has the minimum possible number of upper cells. Larger SCCs use a greedy order and are labeled `greedy`.
 - The full JSON schema (`axiomatic-design/1`) holds `summary`, `order`, `modules`, `edges` (with `evidence`), `upper_cells`, `sccs`, `cuts`, `diagonal`, `compare` and `warnings`.

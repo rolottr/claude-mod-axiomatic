@@ -14,7 +14,7 @@ The same analyzer ships as a portable **Agent Skill**, so Codex, agy, Cursor, Op
 
 ## What it does
 
-- **Draws the matrix from the code.** One zero-dependency Python analyzer reads Swift, TypeScript/JavaScript, Python, Go, Rust and C#. It resolves tsconfig paths and workspaces, `go.mod`, Cargo crates, C# project references and Swift targets. For Swift it can read the compiler's index store. The analyzer never writes to the repository.
+- **Draws the matrix from the code.** One zero-dependency Python analyzer reads Swift, TypeScript/JavaScript, Python, Go, Rust, C# and Java. It resolves tsconfig paths and workspaces, `go.mod`, Cargo crates, C# project references, Swift targets and Java packages. In a Maven or Gradle project it starts at `src/main/java`, below the package prefix that every class shares. For Swift it can read the compiler's index store. The analyzer never writes to the repository.
 - **Gives one of three verdicts.** **Diagonal** means no module depends on another. **Lower-triangular** means every dependency points down and there are no cycles. **Coupled** means at least one `⚠` sits above the diagonal.
 - **Orders the modules properly.** Tarjan's algorithm finds the cycles (strongly connected components). Inside a cycle of up to 9 modules, the order is the exact minimum feedback arc set: the fewest possible `⚠`. Above that, it is a greedy order with local improvement.
 - **Shows the evidence.** Every cell carries the file, line and symbol that create the dependency, such as `Sources/Store/Cache.swift:41 FeatureFlags`.
