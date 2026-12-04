@@ -162,7 +162,7 @@ class TypeScriptTests(Base):
 
 
 # --------------------------------------------------------------------------
-# Python, Go, Rust, C#
+# Python, Go, Rust, C#, Java
 # --------------------------------------------------------------------------
 
 
@@ -218,6 +218,46 @@ class OtherLanguageTests(Base):
         self.assertIn(("Data", "Core"), e)
         self.assertNotIn(("Data", "Web"), e)  # Shop.Web is not in scope for Shop.Core.Data
         self.assertEqual(r["summary"]["verdict"], "lower-triangular")
+
+    def test_java_imports_fqn_and_same_package(self):
+        base = "src/main/java/com/acme/shop/"
+        r = self.repo({
+            "build.gradle": "plugins { id 'java' }\n",
+            base + "App.java": "package com.acme.shop;\nimport com.acme.shop.web.*;\npublic class App { OrderController c; }\n",
+            base + "domain/Order.java": "package com.acme.shop.domain;\npublic record Order(String id) {\n  public enum Status { NEW }\n}\n",
+            base + "domain/Pricing.java": "package com.acme.shop.domain;\nclass Pricing { Order o; }\n",
+            base + "adapter/OrderEntity.java": (
+                "package com.acme.shop.adapter;\n"
+                "import com.acme.shop.domain.Order.Status;\n"
+                "import static com.acme.shop.web.Paths.ORDERS;\n"
+                "// com.acme.shop.config.Settings in a comment does not count\n"
+                "class OrderEntity { String s = \"com.acme.shop.config.Settings\"; String t = \"\"\"\n Settings\n\"\"\"; }\n"
+            ),
+            base + "web/OrderController.java": "package com.acme.shop.web;\nclass OrderController { com.acme.shop.adapter.OrderEntity e; }\n",
+            base + "web/Paths.java": "package com.acme.shop.web;\npublic final class Paths { public static final String ORDERS = \"/orders\"; }\n",
+            base + "config/Settings.java": "package com.acme.shop.config;\npublic class Settings {}\n",
+            "src/test/java/com/acme/shop/web/OrderControllerTest.java": "package com.acme.shop.web;\nimport com.acme.shop.config.Settings;\nclass OrderControllerTest {}\n",
+        }).analyze()
+        self.assertTrue(r["root"].endswith("src/main/java/com/acme/shop"))
+        e = edges_of(r)
+        self.assertIn(("adapter", "domain"), e)  # nested type import
+        self.assertIn(("adapter", "web"), e)  # static import
+        self.assertIn(("web", "adapter"), e)  # fully qualified name
+        self.assertIn(("App", "web"), e)  # on-demand import
+        self.assertNotIn(("adapter", "config"), e)  # comment, string and text block
+        self.assertNotIn(("web", "config"), e)  # src/test is not scanned
+        self.assertEqual(sorted(r["sccs"][0]["members"]), ["adapter", "web"])
+        self.assertEqual(r["engines"]["java"], "packages+types")
+
+    def test_java_same_package_names_need_no_import(self):
+        r = self.repo({
+            "a/One.java": "package p;\npublic class One {}\n",
+            "b/Two.java": "package p;\nclass Two { One one; }\n",
+            "c/Three.java": "package q;\nclass Three { One one; }\n",
+        }).analyze(languages=["java"])
+        e = edges_of(r)
+        self.assertIn(("b", "a"), e)
+        self.assertNotIn(("c", "a"), e)  # One is not visible from package q
 
 
 # --------------------------------------------------------------------------
